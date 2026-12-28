@@ -7,6 +7,8 @@
   Nothing changes in the installed package.
 - **A WebAssembly module with Sparrow** in `rust/`: outlines in, a layout out, the same file for a browser, Node and
   Python. Nothing uses it yet and it is not in the installed package.
+- **A TypeScript library** in `typescript/` for browsers and Node: a mesh to its outline, straight rows, the search with
+  the module, and the check of a layout on the exact outlines. Rectangular beds, one plate at a time. Not published.
 
 ## [0.2.0] - 2026-11-24
 

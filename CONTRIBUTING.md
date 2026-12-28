@@ -20,6 +20,8 @@ pytest
   cannot take.
 - `rust/sparrow.wasm` is built from `rust/` and committed. After a change there run `rust/build.sh` (needs `rustup`)
   and, when the crates changed, `python rust/licenses.py > rust/LICENSES.txt`. CI builds it again and compares.
+- `typescript/` needs Node 24: `npm ci`, `npm run check`, `npm test`, and `python cases/check.py node
+  typescript/cases/run-case.ts` for the shared cases.
 - A test of what a layout must be goes into `cases/`, where ports to other languages run it too; a test of how this
   library works inside stays in `tests/`.
 - Test fixtures are generated in code. Do not commit model files.
