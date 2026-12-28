@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-28
+
 - **Fixed:** `optimize()` crashed and lost its layout on a part whose outline has points that coincide only in
   Sparrow's single precision, such as a ring with a seam open by a rounding error. The solver now gets a snapped
   outline, while results are still checked on the original one.
