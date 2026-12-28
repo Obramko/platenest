@@ -18,6 +18,8 @@ pytest
 - No printer or slicer data goes into the package: work zones and settings are the caller's.
 - The implementation is original. Do not port code from other packers; several are under licences this project
   cannot take.
+- A test of what a layout must be goes into `cases/`, where ports to other languages run it too; a test of how this
+  library works inside stays in `tests/`.
 - Test fixtures are generated in code. Do not commit model files.
 - A behaviour change comes with a test that fails without it and a line in `CHANGELOG.md` under `[Unreleased]`.
 - Conventional commits: `feat`, `fix`, `docs`, `test`, `refactor`, `chore`.

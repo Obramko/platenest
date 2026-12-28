@@ -1,0 +1,51 @@
+[
+  {
+    "name": "one plate, as many copies as fit",
+    "parts": [{ "shape": { "box": [40, 40, 5] }, "fill": true }],
+    "zone": { "width": 100, "depth": 100 },
+    "options": { "rotations": [0] },
+    "expect": { "placed": [4], "plates": 1 }
+  },
+  {
+    "name": "fill plates follow the counted ones and are not mixed",
+    "parts": [
+      { "shape": { "box": [30, 30, 5] }, "fill": true },
+      { "shape": { "box": [60, 60, 5] }, "quantity": 2 },
+      { "shape": { "box": [45, 45, 5] }, "fill": true }
+    ],
+    "zone": { "width": 140, "depth": 140 },
+    "expect": { "placed": [16, 2, 4], "plates": 3 }
+  },
+  {
+    "name": "a quantity of one does not limit a fill part",
+    "parts": [{ "shape": { "box": [40, 40, 5] }, "fill": true, "quantity": 1 }],
+    "zone": { "width": 100, "depth": 100 },
+    "expect": { "placed": [4], "plates": 1 }
+  },
+  {
+    "name": "a large quantity does not add plates to a fill part",
+    "parts": [{ "shape": { "box": [40, 40, 5] }, "fill": true, "quantity": 99 }],
+    "zone": { "width": 100, "depth": 100 },
+    "expect": { "placed": [4], "plates": 1 }
+  },
+  {
+    "name": "a fill stops at the limit and says so",
+    "parts": [{ "shape": { "box": [2, 2, 2] }, "fill": true }],
+    "zone": { "width": 200, "depth": 200 },
+    "options": { "spacing": 1, "fill_limit": 50 },
+    "expect": { "placed": [50], "plates": 1, "fill_limited": [0] }
+  },
+  {
+    "name": "a fill part that is too large has no plate",
+    "parts": [{ "shape": { "box": [500, 5, 5] }, "fill": true }],
+    "zone": { "width": 100, "depth": 100 },
+    "options": { "rotations": [0] },
+    "expect": { "placed": [0], "plates": 0, "rejected": [[0, "too_large"]] }
+  },
+  {
+    "name": "a fill part in the wrong units is too large, not empty",
+    "parts": [{ "shape": { "box": [50000, 50000, 5] }, "fill": true }],
+    "zone": { "width": 256, "depth": 256 },
+    "expect": { "placed": [0], "plates": 0, "rejected": [[0, "too_large"]] }
+  }
+]

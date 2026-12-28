@@ -1,0 +1,72 @@
+[
+  {
+    "name": "a box goes into the hole of a frame",
+    "parts": [{ "shape": { "frame": [130, 110, 6, 6] } }, { "shape": { "box": [40, 40, 6] } }],
+    "zone": { "width": 150, "depth": 130 },
+    "expect": { "placed": [1, 1], "plates": 1 }
+  },
+  {
+    "name": "copies that do not fit go to another plate",
+    "parts": [{ "shape": { "box": [60, 60, 5] }, "quantity": 5 }],
+    "zone": { "width": 140, "depth": 140 },
+    "expect": { "placed": [5], "plates": 2 }
+  },
+  {
+    "name": "a rejected part does not stop the rest",
+    "parts": [
+      { "shape": { "box": [300, 10, 5] } },
+      { "shape": { "box": [10, 10, 50] } },
+      { "shape": { "sliver": [5] } },
+      { "shape": { "box": [10, 10, 5] } }
+    ],
+    "zone": { "width": 100, "depth": 100, "max_height": 40 },
+    "options": { "rotations": [0] },
+    "expect": {
+      "placed": [0, 0, 0, 1],
+      "plates": 1,
+      "rejected": [[0, "too_large"], [1, "too_tall"], [2, "empty_mesh"]]
+    }
+  },
+  {
+    "name": "a long part is turned to fit",
+    "parts": [{ "shape": { "box": [10, 90, 5] } }],
+    "zone": { "width": 100, "depth": 50 },
+    "expect": { "placed": [1], "plates": 1 }
+  },
+  {
+    "name": "nine flat boxes stay inside the plate",
+    "parts": [{ "shape": { "box": [30, 12, 5] }, "quantity": 9 }],
+    "zone": { "width": 100, "depth": 100 },
+    "options": { "centre": false },
+    "expect": { "placed": [9], "plates": 1 }
+  },
+  {
+    "name": "with no spacing parts touch and do not overlap",
+    "parts": [{ "shape": { "box": [50, 50, 5] }, "quantity": 4 }],
+    "zone": { "width": 100, "depth": 100 },
+    "options": { "spacing": 0, "rotations": [0] },
+    "expect": { "placed": [4], "plates": 1 }
+  },
+  {
+    "name": "round and open shapes keep the spacing",
+    "parts": [
+      { "shape": { "ring": [110, 80, 6] } },
+      { "shape": { "u_shape": [100, 80, 8, 6] } },
+      { "shape": { "box": [20, 12, 6] }, "quantity": 10 }
+    ],
+    "zone": { "width": 256, "depth": 256 },
+    "expect": { "placed": [1, 1, 10], "plates": 1 }
+  },
+  {
+    "name": "a mixed set of 52 parts nests",
+    "parts": [
+      { "shape": { "frame": [130, 110, 6, 6] }, "quantity": 2 },
+      { "shape": { "ring": [110, 80, 6] }, "quantity": 2 },
+      { "shape": { "u_shape": [100, 80, 8, 6] }, "quantity": 2 },
+      { "shape": { "box": [40, 30, 6] }, "quantity": 6 },
+      { "shape": { "box": [12, 12, 6] }, "quantity": 40 }
+    ],
+    "zone": { "width": 256, "depth": 256 },
+    "expect": { "placed": [2, 2, 2, 6, 40], "plates": 2 }
+  }
+]

@@ -22,11 +22,6 @@ def test_a_part_in_the_wrong_units_is_too_large_at_once(side):
     assert r.rejected == (Rejected(0, "too_large"),) and [p.part for p in r.placements] == [1]
 
 
-def test_an_oversized_fill_part_is_too_large_not_empty():
-    r = pack([Part(*box(50_000, 50_000, 5), fill=True)], Zone(256, 256), Options())
-    assert r.rejected == (Rejected(0, "too_large"),) and r.plate_count == 0
-
-
 def test_a_grid_too_fine_to_hold_is_refused():
     with pytest.raises(ValueError, match="resolution"):
         validate([Part(*box(1, 1, 1))], Zone(256, 256), Options(resolution=0.002))

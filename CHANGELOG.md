@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+- **Shared cases:** what the packer must do is now also written as data, in `cases/`, with a checker that measures any
+  layout on the exact outlines. A port to another language runs the same cases with `python cases/check.py <command>`.
+  Nothing changes in the installed package.
+
 ## [0.2.0] - 2026-11-24
 
 - **Cancellation:** a one-shot operator cancellation in either raster recovery or bitmap restarts

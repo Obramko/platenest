@@ -1,0 +1,23 @@
+[
+  {
+    "name": "a single box ends in the middle",
+    "parts": [{ "shape": { "box": [20, 20, 5] } }],
+    "zone": { "width": 100, "depth": 100 },
+    "options": { "rotations": [0] },
+    "expect": { "placed": [1], "plates": 1, "centre": [50, 50, 0.5] }
+  },
+  {
+    "name": "the middle is that of the work zone, not of the plate",
+    "parts": [{ "shape": { "box": [20, 20, 5] } }],
+    "zone": { "width": 330, "depth": 320, "allowed": [[[25, 0], [330, 0], [330, 320], [25, 320]]] },
+    "options": { "rotations": [0] },
+    "expect": { "placed": [1], "plates": 1, "centre": [177.5, null, 1] }
+  },
+  {
+    "name": "a fill plate is centred too",
+    "parts": [{ "shape": { "box": [40, 40, 5] }, "fill": true }],
+    "zone": { "width": 100, "depth": 100 },
+    "options": { "rotations": [0] },
+    "expect": { "placed": [4], "plates": 1, "centre": [50, null, 0.5] }
+  }
+]

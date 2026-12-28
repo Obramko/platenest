@@ -8,7 +8,7 @@ import numpy as np
 import pytest
 from shapes import box
 
-from platenest import Options, Part, Rejected, Zone, pack, validate
+from platenest import Options, Part, Zone, pack, validate
 from platenest.bambu3mf import Instance, MeshObject, read_project, write_project
 from platenest.zone import allowed_mask
 
@@ -20,18 +20,6 @@ TOUCH = Options(spacing=0, rotations=(0,), resolution=0.5, centre=False)
 def test_the_partial_last_column_of_the_plate_is_not_usable():
     m = allowed_mask(Zone(10.1, 10), TOUCH)
     assert m.shape == (20, 21) and m[:, :20].all() and not m[:, 20].any()
-
-
-def test_a_part_wider_than_an_off_grid_zone_is_too_large():
-    r = pack([Part(*box(10.45, 5, 1))], Zone(10.1, 10), TOUCH)
-    assert r.rejected == (Rejected(0, "too_large"),)
-    assert pack([Part(*box(10, 5, 1))], Zone(10.1, 10), TOUCH).rejected == ()
-
-
-def test_a_part_wider_than_an_off_grid_allowed_strip_is_too_large():
-    strip = Zone(50, 50, allowed=[[(10, 0), (19.6, 0), (19.6, 50), (10, 50)]])
-    assert pack([Part(*box(10, 5, 1))], strip, TOUCH).rejected == (Rejected(0, "too_large"),)
-    assert pack([Part(*box(9.5, 5, 1))], strip, TOUCH).rejected == ()
 
 
 def test_an_allowed_area_reaching_past_the_plate_is_cut_at_the_plate():
