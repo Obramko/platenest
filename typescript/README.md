@@ -25,8 +25,34 @@ while an attempt runs, up to 15 seconds, so run it in a worker.
 - **Every layout is checked** on the exact outlines before you get it. `faults` does the same for a layout of your own.
 - A placement is the contract of the Python library: turn by `angle` counter-clockwise around (0, 0), then move.
 
+## Projects of Bambu Studio and OrcaSlicer
+
+```ts
+import { bedOf, DEFAULTS, obstacle, openProject, outlineOf, search, writeProject } from './src/index.ts';
+
+const project = openProject(new Uint8Array(await file.arrayBuffer()));
+const [plate] = project.plates;
+const reason = obstacle(project.settings, plate.parts); // 'filaments', 'prime_tower', 'spiral' or null
+
+const items = plate.parts.map(({ mesh, copies }) => ({ outline: outlineOf(mesh), count: copies }));
+let best;
+for (const layout of search(module, items, bedOf(project.settings), DEFAULTS, () => performance.now())) {
+  if (layout) best = layout;
+}
+const bytes = writeProject(project, plate, plate.parts, [{ name: 'Full bed', placements: best.placements }]);
+```
+
+- **A part** is an object as it lies on the plate. Copies count as one part when mesh, settings and tilt are equal.
+- **Objects are copied, not rebuilt.** Painting, modifiers, height ranges and settings of an object stay. Pauses of the
+  plate are on every new plate.
+- **Another printer:** pass its project as the last argument of `writeProject` and its bed to `search`. Printer,
+  filament and process then come from there. Walls, top and bottom, infill, supports and brim stay the part's own.
+- The project prints by layer. Pictures and G-code of the old plates are left out.
+- `openProject` throws a `ProjectError` with a `code`: `not_3mf`, `too_large`, `damaged` or `no_plates`.
+- `brimOf` tells how far a brim of a fixed width reaches. An automatic brim and supports are not counted in a layout.
+
 Not here yet: round beds, excluded areas, parts inside the holes of others and counted parts over several plates.
 Parts that stand on several separate feet are laid in rows only.
 
 A page that uses it needs `'wasm-unsafe-eval'` in the `script-src` of its content security policy, if it has one.
-`clipper2-ts` (Boost Software License 1.0) unites the outlines.
+`clipper2-ts` (Boost Software License 1.0) unites the outlines. `fflate` (MIT) packs and unpacks projects.
