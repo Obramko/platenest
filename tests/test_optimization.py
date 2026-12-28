@@ -1,6 +1,3 @@
-import sys
-from types import SimpleNamespace
-
 import pytest
 from shapes import box, frame
 
@@ -62,16 +59,8 @@ def _fake_solver(monkeypatch, positions, baseline=None):
 
     baseline = baseline or PackResult(1, (Placement(0, 0, 1, 1, 0), Placement(0, 0, 23, 1, 0)), fill_counts={0: 2})
     monkeypatch.setattr(module, "pack", lambda *a, **k: baseline)
-    solver = SimpleNamespace(placed_items=[SimpleNamespace(id="0", translation=p, rotation=0) for p in positions])
-    monkeypatch.setitem(
-        sys.modules,
-        "spyrrow",
-        SimpleNamespace(
-            Item=lambda *a, **k: None,
-            StripPackingConfig=lambda **k: None,
-            StripPackingInstance=lambda *a, **k: SimpleNamespace(solve=lambda config: solver),
-        ),
-    )
+    placed = tuple(Placement(0, 0, x, y, 0) for x, y in positions)
+    monkeypatch.setattr(module, "strip", lambda *a, **k: placed)
     return baseline
 
 

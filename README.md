@@ -85,8 +85,8 @@ a desktop CPU.
 
 ## Optional longer search
 
-`pip install "platenest[optimize]"` adds Shapely and the ready-made Sparrow
-optimizer through `spyrrow`. The ordinary `pack()` call and the stdlib-only
+`pip install "platenest[optimize]"` adds Shapely and `wasmtime`, which runs the ready-made Sparrow
+optimizer as the WebAssembly module of `rust/`. The ordinary `pack()` call and the stdlib-only
 3MF module keep their existing dependencies and deterministic behavior.
 
 Free-angle search can recover an initial finite-angle rejection using bounded additional seeds; a rejected
@@ -115,7 +115,7 @@ preferences, then keeps improvements from Sparrow. `free_rotation=True`
 permits any rotation around Z; otherwise `Options.rotations` remains binding.
 Models are never mirrored, resized or tilted. Work-zone exclusions and actual
 projected mesh contours are rechecked independently before accepting a layout.
-Frame holes remain available to the bitmap packer; Sparrow's Python wrapper
+Frame holes remain available to the bitmap packer; the module
 conservatively treats an item's holes as solid. An unsupported or unsuccessful
 candidate never replaces the existing result.
 

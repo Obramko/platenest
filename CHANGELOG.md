@@ -6,7 +6,10 @@
   layout on the exact outlines. A port to another language runs the same cases with `python cases/check.py <command>`.
   Nothing changes in the installed package.
 - **A WebAssembly module with Sparrow** in `rust/`: outlines in, a layout out, the same file for a browser, Node and
-  Python. Nothing uses it yet and it is not in the installed package.
+  Python.
+- **`optimize()` runs Sparrow from that module** through `wasmtime` in place of `spyrrow`. A ring no longer crashes the
+  search, a filling attempt ends as soon as one copy more fits, and half the spacing is kept to the edges, not more.
+  The `optimize` extra is now `shapely` and `wasmtime`; the module is in the wheel.
 
 ## [0.2.0] - 2026-11-24
 

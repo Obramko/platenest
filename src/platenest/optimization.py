@@ -20,6 +20,7 @@ from dataclasses import dataclass, replace
 import numpy as np
 
 from platenest.packing import Cancelled, pack
+from platenest.sparrow import strip
 from platenest.types import Options, PackResult, Part, Placement, Zone
 
 logger = logging.getLogger(__name__)
@@ -53,6 +54,25 @@ def _geometry(parts, zone, spacing):
     if zone.excluded:
         region = region.difference(union_all([Polygon(p) for p in zone.excluded]))
     return outlines, region.buffer(-spacing / 2) if spacing else region
+
+
+def _ring(outline):
+    """The outer ring for the solver, on a grid that single precision can still tell apart."""
+    from shapely import set_precision
+
+    snapped = set_precision(outline, 1e-4)
+    if snapped.geom_type != "Polygon":
+        raise ValueError("the outline is not in one piece")
+    return snapped.exterior.coords[:-1]
+
+
+def _bed(bounds, spacing):
+    """The solver's bed for an area already shrunk by half the spacing, which the solver keeps to the edges itself."""
+    return {
+        "width": bounds[2] - bounds[0] + spacing,
+        "height": bounds[3] - bounds[1] + spacing,
+        "spacing": spacing + 0.001,
+    }
 
 
 def _transformed(outline, placement):
@@ -217,7 +237,7 @@ def optimize(
         raise ValueError("seconds must be between 0 and 3600")
     if not math.isfinite(attempt_seconds) or not 0 < attempt_seconds <= 60:
         raise ValueError("attempt_seconds must be between 0 and 60")
-    import spyrrow
+    import wasmtime  # noqa: F401  a missing extra should fail before the work starts
 
     started = time.monotonic()
     deadline = started + seconds
@@ -259,23 +279,18 @@ def optimize(
                 if stopped() or remaining < 1:
                     break
                 try:
-                    item = spyrrow.Item(str(rejected.part), list(outlines[rejected.part].exterior.coords), 1, None)
-                    solution = spyrrow.StripPackingInstance(
-                        "platenest-initial", region.bounds[3] - region.bounds[1], [item]
-                    ).solve(
-                        spyrrow.StripPackingConfig(
-                            early_termination=False,
-                            min_items_separation=options.spacing + 0.001,
-                            total_computation_time=max(1, int(min(3, remaining))),
-                            num_workers=2,
-                            seed=seed,
-                        )
+                    placed = strip(
+                        [(_ring(outlines[rejected.part]), 1)],
+                        **_bed(region.bounds, options.spacing),
+                        rotations=None,
+                        seconds=min(3, remaining),
+                        seed=seed,
                     )
                 except ValueError as error:
                     logger.warning("Sparrow initial trial failed: %s", error)
                     continue
-                for placed_item in solution.placed_items:
-                    placement = Placement(rejected.part, 0, *placed_item.translation, placed_item.rotation)
+                for placement in placed:
+                    placement = replace(placement, part=rejected.part)
                     normalized = _normalize((placement,), outlines, region.bounds, True, False)
                     angles.extend((normalized[0].angle + quarter) % 360 for quarter in (0, 90, 180, 270))
                 candidate = pack(
@@ -368,18 +383,18 @@ def optimize(
         continuous = free_rotation and group_attempts[indices] % 2 == 1
         group_attempts[indices] += 1
         rotations = None if continuous else [0, 90, 180, 270] if free_rotation else list(options.rotations)
-        items = [spyrrow.Item(str(i), list(outlines[i].exterior.coords), n, rotations) for i, n in demands.items()]
-        instance = spyrrow.StripPackingInstance("platenest", bounds[3] - bounds[1], items)
-        config = spyrrow.StripPackingConfig(
-            early_termination=False,
-            min_items_separation=options.spacing + 0.001,
-            total_computation_time=max(1, int(min(attempt_seconds, remaining))),
-            num_workers=2,
-            seed=rng.randrange(2**31),
-        )
+        bed = _bed(bounds, options.spacing)
+        if not filling:
+            bed["width"] = None  # several plates are cut from one strip, so the shortest is wanted
         attempt += 1
         try:
-            solution = instance.solve(config)
+            placed = strip(
+                [(_ring(outlines[i]), n) for i, n in demands.items()],
+                **bed,
+                rotations=rotations,
+                seconds=min(attempt_seconds, remaining),
+                seed=rng.randrange(2**31),
+            )
         except ValueError as error:
             # A failed optional trial cannot invalidate a checked incumbent.
             # Cancellation, MemoryError and process limits remain distinct.
@@ -387,9 +402,7 @@ def optimize(
             logger.warning("Sparrow trial failed; keeping the validated layout: %s", diagnostic)
             report("sparrow", diagnostic)
             continue
-        placed = tuple(
-            Placement(int(p.id), 0, p.translation[0], p.translation[1], p.rotation) for p in solution.placed_items
-        )
+        placed = tuple(replace(p, part=list(demands)[p.part]) for p in placed)
         if len(placed) == sum(demands.values()):
             if filling:
                 placed = _normalize(placed, outlines, bounds, free_rotation, options.centre)

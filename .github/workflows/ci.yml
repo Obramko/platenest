@@ -56,6 +56,11 @@ jobs:
           /tmp/clean/bin/pip install -q dist/*.whl
           cp tools/smoke.py /tmp/smoke.py
           cd /tmp && /tmp/clean/bin/python smoke.py
+      - name: The optimize extra finds the module in the wheel
+        run: |
+          /tmp/clean/bin/pip install -q "$(ls dist/*.whl)[optimize]"
+          cp tools/smoke_optimize.py /tmp/smoke_optimize.py
+          cd /tmp && /tmp/clean/bin/python smoke_optimize.py
       - run: cd dist && sha256sum * > SHA256SUMS && cat SHA256SUMS
       - uses: actions/upload-artifact@v7
         with:
