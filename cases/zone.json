@@ -1,0 +1,60 @@
+[
+  {
+    "name": "a fully excluded plate rejects everything",
+    "parts": [{ "shape": { "box": [5, 5, 5] }, "quantity": 3 }],
+    "zone": { "width": 50, "depth": 50, "excluded": [[[0, 0], [50, 0], [50, 50], [0, 50]]] },
+    "expect": { "placed": [0], "plates": 0, "rejected": [[0, "too_large"]] }
+  },
+  {
+    "name": "a part as large as the plate leaves no room for the spacing",
+    "parts": [{ "shape": { "box": [100, 100, 5] } }],
+    "zone": { "width": 100, "depth": 100 },
+    "expect": { "placed": [0], "plates": 0, "rejected": [[0, "too_large"]] }
+  },
+  {
+    "name": "a part wider than a plate of an odd size is too large",
+    "parts": [{ "shape": { "box": [10.45, 5, 1] } }],
+    "zone": { "width": 10.1, "depth": 10 },
+    "options": { "spacing": 0, "rotations": [0] },
+    "expect": { "placed": [0], "plates": 0, "rejected": [[0, "too_large"]] }
+  },
+  {
+    "name": "a part that just fits a plate of an odd size is placed",
+    "parts": [{ "shape": { "box": [10, 5, 1] } }],
+    "zone": { "width": 10.1, "depth": 10 },
+    "options": { "spacing": 0, "rotations": [0] },
+    "expect": { "placed": [1], "plates": 1 }
+  },
+  {
+    "name": "a part wider than an allowed strip of an odd size is too large",
+    "parts": [{ "shape": { "box": [10, 5, 1] } }],
+    "zone": { "width": 50, "depth": 50, "allowed": [[[10, 0], [19.6, 0], [19.6, 50], [10, 50]]] },
+    "options": { "spacing": 0, "rotations": [0] },
+    "expect": { "placed": [0], "plates": 0, "rejected": [[0, "too_large"]] }
+  },
+  {
+    "name": "a part that just fits an allowed strip of an odd size is placed",
+    "parts": [{ "shape": { "box": [9.5, 5, 1] } }],
+    "zone": { "width": 50, "depth": 50, "allowed": [[[10, 0], [19.6, 0], [19.6, 50], [10, 50]]] },
+    "options": { "spacing": 0, "rotations": [0] },
+    "expect": { "placed": [1], "plates": 1 }
+  },
+  {
+    "name": "an allowed area reaching past the plate is cut at the plate",
+    "parts": [{ "shape": { "box": [10, 10, 1] }, "fill": true }],
+    "zone": { "width": 20, "depth": 20, "allowed": [[[-5, -5], [40, -5], [40, 40], [-5, 40]]] },
+    "options": { "spacing": 0, "rotations": [0] },
+    "expect": { "placed": [4], "plates": 1 }
+  },
+  {
+    "name": "copies keep clear of an excluded corner and stay in the allowed strip",
+    "parts": [{ "shape": { "box": [18, 18, 5] }, "fill": true }],
+    "zone": {
+      "width": 100,
+      "depth": 100,
+      "allowed": [[[0, 0], [90, 0], [90, 100], [0, 100]]],
+      "excluded": [[[0, 0], [18, 0], [18, 28], [0, 28]]]
+    },
+    "expect": { "placed": [12], "plates": 1 }
+  }
+]

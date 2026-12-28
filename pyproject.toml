@@ -30,7 +30,7 @@ packages = ["src/platenest"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-pythonpath = ["tests", "tools"]
+pythonpath = ["cases", "tests", "tools"]
 markers = ["acceptance: local acceptance run against a real part set (needs PLATENEST_ACCEPTANCE_3MF)"]
 
 [tool.ruff]
