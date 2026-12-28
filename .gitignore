@@ -8,3 +8,8 @@ build/
 .ruff_cache/
 rust/target/
 node_modules/
+# made by `npm run build` and `npm pack`
+typescript/*.tgz
+typescript/LICENSE
+typescript/LICENSES.txt
+typescript/sparrow.wasm

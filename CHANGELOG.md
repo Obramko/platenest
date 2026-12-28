@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- **The TypeScript library is an npm package,** `platenest`, with the same version as the Python one. It holds compiled
+  JavaScript with types, and the Sparrow module as `platenest/sparrow.wasm`.
+
 ## [0.3.0] - 2026-12-28
 
 - **Fixed:** `optimize()` crashed and lost its layout on a part whose outline has points that coincide only in

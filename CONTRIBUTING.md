@@ -32,12 +32,13 @@ pytest
 
 Versions are `X.Y.Z` for stable releases and `X.Y.ZaN` / `X.Y.ZbN` / `X.Y.ZrcN` for pre-releases.
 
-1. Set `version` in `pyproject.toml` and rename `[Unreleased]` in `CHANGELOG.md` to `## [<version>] - <date>`
+1. Set `version` in `pyproject.toml`, run `npm version --no-git-tag-version <version>` in `typescript/` (`0.4.0b1` is
+   `0.4.0-beta.1` there) and rename `[Unreleased]` in `CHANGELOG.md` to `## [<version>] - <date>`
    (leave a new empty `[Unreleased]` above it).
 2. Merge to `dev`, wait for CI to be green there. For a stable version, fast-forward `main` to `dev`.
 3. Tag that commit `v<version>` and push the tag.
 
 The tag runs `.github/workflows/release.yml`: the whole CI again, then `tools/release.py` checks that the tag equals
 the package version and that the changelog has a section for it, a stable tag must be on `main`, and only then the
-wheel and the source archive are attached to a GitHub release and published to PyPI through trusted publishing — no
-token is stored anywhere. Tags are never moved or deleted: a broken release is followed by the next version.
+wheel and the source archive are published to PyPI and attached to a GitHub release, and the npm package is published
+last (a pre-release under the `next` tag). Both registries use trusted publishing — no token is stored anywhere. Tags are never moved or deleted: a broken release is followed by the next version.

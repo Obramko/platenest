@@ -4,12 +4,13 @@ A release is a ``v<version>`` tag whose version equals ``project.version`` in py
 section in CHANGELOG.md (``## [<version>] - <date>``); that section becomes the release notes. ``a``/``b``/``rc``
 versions are pre-releases and are titled so: ``platenest v0.2.0b1 (pre-release)``. ``prepare`` writes the notes to
 a file and prints ``key=value`` lines for ``$GITHUB_OUTPUT``; anything that does not agree is an error and nothing
-is released.
+is released. The npm package has the same version in npm's spelling: ``0.2.0b1`` is ``0.2.0-beta.1`` there.
 """
 
 from __future__ import annotations
 
 import argparse
+import json
 import re
 import sys
 import tomllib
@@ -38,6 +39,20 @@ def is_prerelease(version: str) -> bool:
     return match.group(1) is not None
 
 
+def npm_version(version: str) -> str:
+    is_prerelease(version)  # refuses any other shape
+    names = {"a": "alpha", "b": "beta", "rc": "rc"}
+    return re.sub(r"(a|b|rc)(\d+)$", lambda match: f"-{names[match[1]]}.{match[2]}", version)
+
+
+def check_npm_package(version: str, root: Path = ROOT) -> None:
+    expected = npm_version(version)
+    for name in ("package.json", "package-lock.json"):
+        found = json.loads((root / "typescript" / name).read_text(encoding="utf-8")).get("version")
+        if found != expected:
+            raise ReleaseError(f"typescript/{name} has version {found!r}, expected {expected!r}")
+
+
 def check_tag(tag: str, version: str) -> None:
     if tag != f"v{version}":
         raise ReleaseError(f"tag {tag!r} does not name the package version {version!r} (expected v{version})")
@@ -62,10 +77,17 @@ def notes(changelog: str, version: str) -> str:
 def prepare(tag: str, notes_path: Path) -> dict[str, str]:
     version = package_version()
     check_tag(tag, version)
+    check_npm_package(version)
     prerelease = is_prerelease(version)
     text = notes((ROOT / "CHANGELOG.md").read_text(encoding="utf-8"), version)
     notes_path.write_text(text + "\n", encoding="utf-8")
-    return {"version": version, "title": title(version), "prerelease": str(prerelease).lower()}
+    return {
+        "version": version,
+        "title": title(version),
+        "prerelease": str(prerelease).lower(),
+        "npm_version": npm_version(version),
+        "npm_tag": "next" if prerelease else "latest",
+    }
 
 
 def main(argv: list[str]) -> int:

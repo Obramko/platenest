@@ -11,8 +11,8 @@ Two independent modules:
 - **`platenest.bambu3mf`** — writes meshes + placements + your slicer settings as a Bambu Studio /
   OrcaSlicer project 3MF, and reads such a file back. Standard library only.
 
-[`typescript/`](typescript/README.md) has the same packer for browsers and Node, from the source only: it is not
-published to npm yet and is not in the Python package.
+[`typescript/`](typescript/README.md) has the same packer for browsers and Node, as an npm package of its own. It is not
+in the Python package.
 
 No printer or slicer data is bundled. You pass your own work zone (bed size, areas to keep clear, maximum
 height) and your own settings; the library has no opinion about which machine you own.

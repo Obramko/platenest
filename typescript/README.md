@@ -2,10 +2,15 @@
 
 Fills a 3D printer's bed with copies of a part, or with sets of several parts, in a browser or in Node 24.
 
-```ts
-import { DEFAULTS, heightOf, outlineOf, refusal, search } from './src/index.ts';
+```
+npm install platenest
+```
 
-const module = await WebAssembly.compileStreaming(fetch('/sparrow.wasm')); // rust/sparrow.wasm
+```ts
+import { DEFAULTS, heightOf, outlineOf, refusal, search } from 'platenest';
+import sparrow from 'platenest/sparrow.wasm?url'; // Vite; any other way to serve that file will do
+
+const module = await WebAssembly.compileStreaming(fetch(sparrow));
 const outline = outlineOf(mesh); // { vertices: [x, y, z, …], triangles: [a, b, c, …] }
 const bed = { width: 230, depth: 230, height: 250 };
 
@@ -16,7 +21,8 @@ for (const layout of search(module, [{ outline, count: 1 }], bed, DEFAULTS, () =
 ```
 
 `search` yields every better layout, and `null` after an attempt that found none. Stop by leaving the loop. It blocks
-while an attempt runs, up to 15 seconds, so run it in a worker.
+while an attempt runs, up to 15 seconds, so run it in a worker. In Node the module is
+`new WebAssembly.Module(readFileSync(fileURLToPath(import.meta.resolve('platenest/sparrow.wasm'))))`.
 
 - **Rows first.** Straight rows are easier to clear from a bed. A bitmap then pushes parts into each other, in well
   under a second. Sparrow tries one set more until nothing better comes for 30 seconds, or 2 minutes have passed.
@@ -31,7 +37,7 @@ while an attempt runs, up to 15 seconds, so run it in a worker.
 ## Projects of Bambu Studio and OrcaSlicer
 
 ```ts
-import { bedOf, DEFAULTS, obstacle, openProject, outlineOf, search, writeProject } from './src/index.ts';
+import { bedOf, DEFAULTS, obstacle, openProject, outlineOf, search, writeProject } from 'platenest';
 
 const project = openProject(new Uint8Array(await file.arrayBuffer()));
 const [plate] = project.plates;

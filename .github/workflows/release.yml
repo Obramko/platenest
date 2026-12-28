@@ -1,12 +1,12 @@
 name: Release
 
-# A pushed `v<version>` tag publishes that version to GitHub and to PyPI:
+# A pushed `v<version>` tag publishes that version to PyPI, GitHub and npm:
 #
 #   v0.2.0b1 / v0.2.0rc1  pre-release, from dev (or main), titled "platenest v0.2.0b1 (pre-release)"
 #   v0.2.0                stable, only from a commit on main, titled "platenest v0.2.0", marked latest
 #
 # Before anything is published: the whole CI (lint, tests on two OSes, the built packages), the tag equals
-# `v` + project.version, and CHANGELOG.md has a non-empty `## [<version>]` section, which becomes the release notes.
+# `v` + project.version, the npm package has that version too, and CHANGELOG.md has a non-empty `## [<version>]` section, which becomes the release notes.
 # Tags are never moved or deleted: a broken release is followed by the next version, not replaced.
 on:
   push:
@@ -29,6 +29,8 @@ jobs:
     outputs:
       title: ${{ steps.prep.outputs.title }}
       prerelease: ${{ steps.prep.outputs.prerelease }}
+      npm_version: ${{ steps.prep.outputs.npm_version }}
+      npm_tag: ${{ steps.prep.outputs.npm_tag }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -95,3 +97,34 @@ jobs:
           if [ "$PRERELEASE" = "true" ]; then kind=(--prerelease --latest=false); else kind=(--latest); fi
           gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" \
             --verify-tag --title "$TITLE" --notes-file notes.md "${kind[@]}"
+
+  # Trusted publishing here too: npm must know this repository, this workflow file and the "npm" environment as the
+  # publisher of the package — configured once on npmjs.com, after a first version was published by hand. Last, so a
+  # refusal of npm holds nothing else back; a version that is there already is left alone.
+  publish-npm:
+    needs: [prepare, github-release]
+    runs-on: ubuntu-24.04
+    environment:
+      name: npm
+      url: https://www.npmjs.com/package/platenest
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+      - uses: actions/download-artifact@v8
+        with:
+          name: platenest-npm
+          path: npm
+      - name: Publish
+        env:
+          VERSION: ${{ needs.prepare.outputs.npm_version }}
+          TAG: ${{ needs.prepare.outputs.npm_tag }}
+        run: |
+          if [ -n "$(npm view "platenest@$VERSION" version 2>/dev/null)" ]; then
+            echo "platenest $VERSION is on npm already"
+          else
+            npm publish "./npm/platenest-$VERSION.tgz" --tag "$TAG" --access public
+          fi

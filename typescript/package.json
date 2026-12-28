@@ -1,19 +1,44 @@
 {
   "name": "platenest",
-  "version": "0.0.0",
+  "version": "0.3.0",
   "description": "Fills a 3D printer's bed with copies of parts",
   "license": "AGPL-3.0-or-later",
-  "private": true,
-  "type": "module",
-  "exports": {
-    ".": "./src/index.ts"
+  "homepage": "https://github.com/kainpl/platenest/tree/main/typescript",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/kainpl/platenest.git",
+    "directory": "typescript"
   },
+  "keywords": [
+    "3d-printing",
+    "nesting",
+    "packing",
+    "3mf"
+  ],
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./sparrow.wasm": "./sparrow.wasm"
+  },
+  "files": [
+    "dist",
+    "sparrow.wasm",
+    "LICENSES.txt"
+  ],
   "engines": {
     "node": ">=24"
   },
   "scripts": {
     "check": "tsc",
-    "test": "node --test 'test/*.test.ts'"
+    "test": "node --test \"test/*.test.ts\"",
+    "prebuild": "node -e \"fs.rmSync('dist', { recursive: true, force: true })\"",
+    "build": "tsc -p tsconfig.build.json",
+    "postbuild": "node -e \"for (const f of ['LICENSE', 'rust/sparrow.wasm', 'rust/LICENSES.txt']) fs.copyFileSync('../' + f, path.basename(f))\"",
+    "prepack": "npm run build"
   },
   "dependencies": {
     "clipper2-ts": "^3.0.1",
