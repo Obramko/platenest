@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+- **Fixed:** `optimize()` crashed with a `PanicException` and lost its layout on a part whose outline has points
+  that coincide only in Sparrow's single precision, such as a ring with a seam open by a rounding error. The
+  solver now gets a snapped outline, while results are still checked on the original one. Any other panic of the
+  solver keeps the last validated layout, reports a diagnostic and ends the native trials of that group.
+- **Fixed:** with `free_rotation=True`, a part of several separate pieces that is too large for the zone comes back in
+  `rejected` instead of raising `AttributeError`.
+
 ## [0.2.0] - 2026-11-24
 
 - **Cancellation:** a one-shot operator cancellation in either raster recovery or bitmap restarts
