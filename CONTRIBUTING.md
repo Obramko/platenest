@@ -18,6 +18,8 @@ pytest
 - No printer or slicer data goes into the package: work zones and settings are the caller's.
 - The implementation is original. Do not port code from other packers; several are under licences this project
   cannot take.
+- `rust/sparrow.wasm` is built from `rust/` and committed. After a change there run `rust/build.sh` (needs `rustup`)
+  and, when the crates changed, `python rust/licenses.py > rust/LICENSES.txt`. CI builds it again and compares.
 - A test of what a layout must be goes into `cases/`, where ports to other languages run it too; a test of how this
   library works inside stays in `tests/`.
 - Test fixtures are generated in code. Do not commit model files.

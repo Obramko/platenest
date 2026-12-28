@@ -23,7 +23,7 @@ Homepage = "https://github.com/kainpl/platenest"
 
 [project.optional-dependencies]
 optimize = ["shapely>=2", "spyrrow==0.9.0"]
-dev = ["pytest", "ruff", "build", "twine", "shapely>=2", "spyrrow==0.9.0"]
+dev = ["pytest", "ruff", "build", "twine", "shapely>=2", "spyrrow==0.9.0", "wasmtime"]
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/platenest"]
