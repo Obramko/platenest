@@ -55,6 +55,27 @@ def _geometry(parts, zone, spacing):
     return outlines, region.buffer(-spacing / 2) if spacing else region
 
 
+def _solver_contour(outline):
+    """The exterior for Sparrow, or None when it is not one polygon.
+
+    Sparrow reads single precision and refuses repeated points. A seam that a
+    mesh leaves open by a rounding error is a valid outline here and repeats its
+    points there, so snap to a grid first. The grid stays well below the extra
+    0.001 mm of separation the solver gets; results are checked on the original.
+    """
+    from shapely import set_precision
+
+    snapped = set_precision(outline, 1e-4)
+    if snapped.is_empty or snapped.geom_type != "Polygon":
+        return None
+    return list(snapped.exterior.coords)
+
+
+def _is_native_panic(error):
+    """A Rust panic. It derives from BaseException and pyo3 exports no class to catch."""
+    return type(error).__module__ == "pyo3_runtime" and type(error).__name__ == "PanicException"
+
+
 def _transformed(outline, placement):
     from shapely.affinity import affine_transform
 
@@ -227,6 +248,7 @@ def optimize(
     if best.rejected and (not free_rotation or any(r.reason != "too_large" for r in best.rejected)):
         return best
     outlines, region = _geometry(parts, zone, options.spacing)
+    contours = [_solver_contour(outline) for outline in outlines]
     soft_stop_requested = False
 
     def stopped():
@@ -258,8 +280,10 @@ def optimize(
                 remaining = deadline - time.monotonic()
                 if stopped() or remaining < 1:
                     break
+                if contours[rejected.part] is None:
+                    continue
                 try:
-                    item = spyrrow.Item(str(rejected.part), list(outlines[rejected.part].exterior.coords), 1, None)
+                    item = spyrrow.Item(str(rejected.part), contours[rejected.part], 1, None)
                     solution = spyrrow.StripPackingInstance(
                         "platenest-initial", region.bounds[3] - region.bounds[1], [item]
                     ).solve(
@@ -271,7 +295,9 @@ def optimize(
                             seed=seed,
                         )
                     )
-                except ValueError as error:
+                except BaseException as error:
+                    if not isinstance(error, ValueError) and not _is_native_panic(error):
+                        raise
                     logger.warning("Sparrow initial trial failed: %s", error)
                     continue
                 for placed_item in solution.placed_items:
@@ -327,9 +353,9 @@ def optimize(
         accept(candidate)
         report("bitmap")
 
-    groups = [(i,) for i, part in enumerate(parts) if part.fill and outlines[i].geom_type == "Polygon"]
+    groups = [(i,) for i, part in enumerate(parts) if part.fill and contours[i] is not None]
     fixed = tuple(i for i, part in enumerate(parts) if not part.fill)
-    if fixed and all(outlines[i].geom_type == "Polygon" for i in fixed):
+    if fixed and all(contours[i] is not None for i in fixed):
         groups.append(fixed)
     if not groups or region.is_empty:
         return best
@@ -368,7 +394,7 @@ def optimize(
         continuous = free_rotation and group_attempts[indices] % 2 == 1
         group_attempts[indices] += 1
         rotations = None if continuous else [0, 90, 180, 270] if free_rotation else list(options.rotations)
-        items = [spyrrow.Item(str(i), list(outlines[i].exterior.coords), n, rotations) for i, n in demands.items()]
+        items = [spyrrow.Item(str(i), contours[i], n, rotations) for i, n in demands.items()]
         instance = spyrrow.StripPackingInstance("platenest", bounds[3] - bounds[1], items)
         config = spyrrow.StripPackingConfig(
             early_termination=False,
@@ -380,12 +406,20 @@ def optimize(
         attempt += 1
         try:
             solution = instance.solve(config)
-        except ValueError as error:
+        except BaseException as error:
             # A failed optional trial cannot invalidate a checked incumbent.
             # Cancellation, MemoryError and process limits remain distinct.
+            panicked = _is_native_panic(error)
+            if not panicked and not isinstance(error, ValueError):
+                raise
             diagnostic = f"{type(error).__name__}: {str(error)[:300]}"
             logger.warning("Sparrow trial failed; keeping the validated layout: %s", diagnostic)
             report("sparrow", diagnostic)
+            if panicked:
+                # The solver panics on an outline it refuses, whatever the seed.
+                groups.remove(indices)
+                if not groups:
+                    break
             continue
         placed = tuple(
             Placement(int(p.id), 0, p.translation[0], p.translation[1], p.rotation) for p in solution.placed_items

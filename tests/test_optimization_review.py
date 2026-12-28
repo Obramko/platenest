@@ -4,7 +4,7 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 import spyrrow
-from shapes import box, u_shape
+from shapes import box, ring, u_shape
 
 import platenest.optimization as search
 from platenest import Cancelled, Options, Part, Zone, optimize, pack
@@ -118,7 +118,7 @@ def test_recoverable_native_failure_keeps_valid_layout_and_diagnostic(monkeypatc
     assert "keeping the validated layout" in caplog.text
 
 
-@pytest.mark.parametrize("error", [Cancelled, MemoryError])
+@pytest.mark.parametrize("error", [Cancelled, MemoryError, KeyboardInterrupt, SystemExit])
 def test_native_cancel_and_resource_failure_are_not_swallowed(monkeypatch, error):
     def fail(config):
         raise error()
@@ -168,3 +168,78 @@ def test_real_sparrow_smoke_keeps_an_original_contour_valid_result():
     outlines, region = _geometry(parts, zone, options.spacing)
     assert any(e.engine == "sparrow" for e in events)
     assert _valid(result, parts, outlines, region, options, True)
+
+
+@pytest.mark.parametrize("demand", [{"fill": True}, {"quantity": 5}], ids=["fill", "fixed"])
+def test_a_seam_that_closes_only_in_single_precision_reaches_the_solver(demand):
+    # The first and last ring segments miss each other by a rounding error, so the outline is a C with a
+    # 1e-15 mm slit: valid in double precision, repeated vertices in the solver's single precision.
+    parts = [Part(*ring(40, 24, 6), **demand)]
+    zone, options = Zone(90, 90), Options(spacing=2)
+    events = []
+    result = optimize(
+        parts,
+        zone,
+        options,
+        free_rotation=True,
+        seconds=20,
+        attempt_seconds=1,
+        progress=events.append,
+        finish=lambda: any(e.engine == "sparrow" for e in events),
+    )
+    outlines, region = _geometry(parts, zone, options.spacing)
+    assert [e.diagnostic for e in events if e.engine == "sparrow"] == [None]
+    assert _valid(result, parts, outlines, region, options, True)
+
+
+def _panicking_item(monkeypatch, name):
+    """Give one part an outline that makes the real solver panic; return the names of all items made."""
+    item, made = spyrrow.Item, []
+
+    def traced(part, polygon, count, rotations):
+        made.append(part)
+        if part == name:
+            polygon = [(0, 0), (10, 0), (10, 10), (0, 0), (-10, 10), (-10, 0)]
+        return item(part, polygon, count, rotations)
+
+    monkeypatch.setattr(spyrrow, "Item", traced)
+    return made
+
+
+def test_native_panic_keeps_valid_layout_and_is_not_repeated(monkeypatch, caplog):
+    made = _panicking_item(monkeypatch, "0")
+    parts = [Part(*u_shape(24, 25, 4, 3), fill=True), Part(*u_shape(22, 24, 5, 3), fill=True)]
+    zone, options = Zone(60, 60), Options(spacing=2)
+    events = []
+    result = optimize(
+        parts,
+        zone,
+        options,
+        free_rotation=True,
+        seconds=20,
+        attempt_seconds=1,
+        progress=events.append,
+        finish=lambda: made.count("1") >= 2,
+    )
+    outlines, region = _geometry(parts, zone, options.spacing)
+    assert _valid(result, parts, outlines, region, options, True)
+    assert made == ["0", "1", "1"], "the other part keeps its turns"
+    assert ["PanicException" in (e.diagnostic or "") for e in events if e.engine == "sparrow"] == [True, False, False]
+    assert "keeping the validated layout" in caplog.text
+
+
+def test_native_panic_in_free_angle_recovery_keeps_the_rejection(monkeypatch, caplog):
+    made = _panicking_item(monkeypatch, "0")
+    # Too long for the zone at any angle, but not by area, so the native recovery is tried.
+    parts = [Part(*box(100, 3, 2))]
+    result = optimize(parts, Zone(60, 60), free_rotation=True, seconds=3)
+    assert made == ["0"]
+    assert [r.reason for r in result.rejected] == ["too_large"]
+    assert "Sparrow initial trial failed" in caplog.text
+
+
+def test_free_angle_recovery_skips_a_part_without_a_single_outline():
+    (a, triangles), (b, _) = box(100, 3, 2), box(100, 3, 2)
+    parts = [Part(np.vstack([a, b + [0, 5, 0]]), np.vstack([triangles, triangles + len(a)]))]
+    result = optimize(parts, Zone(60, 60), free_rotation=True, seconds=3)
+    assert [r.reason for r in result.rejected] == ["too_large"]
