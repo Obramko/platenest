@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-28
+
 - **The TypeScript library is an npm package,** `platenest`, with the same version as the Python one. It holds compiled
   JavaScript with types, and the Sparrow module as `platenest/sparrow.wasm`.
 
