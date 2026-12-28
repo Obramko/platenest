@@ -32,8 +32,15 @@ jobs:
       - run: ruff format --check .
       - run: pytest -q
 
+  module:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      # rustup is on the runner and installs the compiler rust/rust-toolchain.toml names
+      - run: rust/build.sh --check
+
   build:
-    needs: test
+    needs: [test, module]
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7

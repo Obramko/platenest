@@ -5,6 +5,8 @@
 - **Shared cases:** what the packer must do is now also written as data, in `cases/`, with a checker that measures any
   layout on the exact outlines. A port to another language runs the same cases with `python cases/check.py <command>`.
   Nothing changes in the installed package.
+- **A WebAssembly module with Sparrow** in `rust/`: outlines in, a layout out, the same file for a browser, Node and
+  Python. Nothing uses it yet and it is not in the installed package.
 
 ## [0.2.0] - 2026-11-24
 
