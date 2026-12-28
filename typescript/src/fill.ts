@@ -1,3 +1,5 @@
+import { bitmap, overBeds } from './bitmap.ts';
+import { regionOf } from './bed.ts';
 import { faults } from './check.ts';
 import { attempt, type Clock } from './module.ts';
 import { areaOf, boundsOf, place } from './outline.ts';
@@ -31,7 +33,7 @@ export const DEFAULTS: SearchOptions = {
 
 export interface Layout {
   sets: number;
-  way: 'rows' | 'sparrow';
+  way: 'rows' | 'bitmap' | 'sparrow';
   placements: Placement[];
 }
 
@@ -52,15 +54,17 @@ export function refusal(
   checkBed(bed, spacing, rotations);
   if (outline.length === 0) return 'empty_mesh';
   if (bed.height !== undefined && height > bed.height + 1e-6) return 'too_tall';
-  return rows([{ outline, count: 1 }], bed, spacing, rotations) ? null : 'too_large';
+  const item = { outline, count: 1 };
+  if (isPlain(bed) && rows([item], bed, spacing, rotations)) return null; // exact, where the bitmap has pixels
+  return bitmap([item], bed, { spacing, rotations, sets: { from: 1, to: 1 } }).next().value ? null : 'too_large';
 }
 
 /**
  * Looks for a layout with as many sets as fit. Yields every better layout, and `null` after an attempt without one, so
  * the caller can stop between any two. It blocks while an attempt runs and belongs in a worker.
  *
- * Straight rows come first, because they are easier to clear; Sparrow continues with one set more. Without the module
- * only rows are tried.
+ * Straight rows come first, because they are easier to clear. The bitmap continues with one set more, and Sparrow after
+ * it. Rows and Sparrow need a bed that is a plain rectangle, and Sparrow the module and parts in one piece.
  */
 export function* search(
   module: WebAssembly.Module | null,
@@ -75,21 +79,31 @@ export function* search(
   let better = start;
   const times = (count: number) => items.map((item) => ({ ...item, count: item.count * count }));
   const accept = (count: number, way: Layout['way'], placements: Placement[]): Layout | null => {
-    const moved = options.centre ? centred(items, bed, placements) : placements;
+    const moved = options.centre ? centred(items, bed, placements, spacing) : placements;
     return faults(items, bed, spacing, moved).length === 0 ? { sets: count, way, placements: moved } : null;
   };
 
   let next = sets.from;
   let straight: Placement[] | null = null;
-  for (; next <= sets.to; next++) {
+  for (; isPlain(bed) && next <= sets.to; next++) {
     const placements = rows(times(next), bed, spacing, rotations);
     if (!placements) break;
     straight = placements;
   }
   if (straight) yield accept(next - 1, 'rows', straight);
 
+  for (const { sets: count, placements } of bitmap(items, bed, { spacing, rotations, sets: { from: next, to: sets.to } })) {
+    const layout = accept(count, 'bitmap', placements);
+    if (layout) {
+      better = clock();
+      next = count + 1;
+    }
+    yield layout;
+    if (clock() - better > idleSeconds * 1000 || clock() - start > seconds * 1000) return;
+  }
+
   // Sparrow knows one closed outline a part
-  if (!module || items.some(({ outline }) => outline.length !== 1)) return;
+  if (!module || !isPlain(bed) || items.some(({ outline }) => outline.length !== 1)) return;
   const covered = items.reduce((sum, { outline, count }) => {
     return sum + count * areaOf([{ outer: outline[0]!.outer, holes: [] }]);
   }, 0);
@@ -116,6 +130,15 @@ export function* search(
   }
 }
 
+/** One set on as few beds as it takes, as the placements of each bed. Null when a part does not fit an empty one. */
+export function spread(items: readonly Item[], bed: Bed, options: SearchOptions): Placement[][] | null {
+  check(items, bed, options);
+  const beds = overBeds(items, bed, options);
+  return beds && options.centre ? beds.map((placements) => centred(items, bed, placements, options.spacing)) : beds;
+}
+
+const isPlain = ({ allowed = [], excluded = [] }: Bed) => allowed.length + excluded.length === 0;
+
 function demand(holds: boolean, what: string) {
   if (!holds) throw new RangeError(what);
 }
@@ -135,10 +158,17 @@ function check(items: readonly Item[], bed: Bed, { spacing, rotations, sets, idl
   demand(idleSeconds > 0 && seconds > 0, 'idleSeconds and seconds must be positive');
 }
 
-function centred(items: readonly Item[], bed: Bed, placements: Placement[]): Placement[] {
+function centred(items: readonly Item[], bed: Bed, placements: Placement[], spacing: number): Placement[] {
   const all = placements.map((placement) => boundsOf(place(items[placement.item]!.outline, placement)));
   const middle = (low: 0 | 1, high: 2 | 3) =>
     (Math.min(...all.map((bounds) => bounds[low])) + Math.max(...all.map((bounds) => bounds[high]))) / 2;
-  const [dx, dy] = [bed.width / 2 - middle(0, 2), bed.depth / 2 - middle(1, 3)];
-  return placements.map((placement) => ({ ...placement, x: placement.x + dx, y: placement.y + dy }));
+  const region = regionOf(bed, 0);
+  const [x0, y0, x1, y1] = region ? boundsOf(region.map((outer) => ({ outer, holes: [] }))) : [0, 0, bed.width, bed.depth];
+  const [dx, dy] = [(x0 + x1) / 2 - middle(0, 2), (y0 + y1) / 2 - middle(1, 3)];
+  // all the way on a plain bed; else as far as an excluded corner or a round edge lets the group go
+  for (let step = 16; step > 0; step--) {
+    const moved = placements.map((p) => ({ ...p, x: p.x + (dx * step) / 16, y: p.y + (dy * step) / 16 }));
+    if (!region || moved.every((placement) => faults(items, bed, spacing, [placement]).length === 0)) return moved;
+  }
+  return placements;
 }

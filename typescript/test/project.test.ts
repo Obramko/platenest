@@ -196,8 +196,7 @@ test('placements count from the corner of a bed that begins elsewhere', () => {
 
 test('the bed of the settings', () => {
   assert.deepEqual(bedOf(SETTINGS), {
-    width: 200, depth: 200, height: 180, excluded: [],
-    shape: [[0, 0], [200, 0], [200, 200], [0, 200]],
+    width: 200, depth: 200, height: 180, allowed: [], excluded: [],
   });
   const bed = bedOf({
     printable_area: ['-90x-90', '90x-90', '90x90', '-90x90'],
@@ -205,6 +204,10 @@ test('the bed of the settings', () => {
   });
   assert.deepEqual([bed.width, bed.height], [180, undefined]);
   assert.deepEqual(bed.excluded, [[[0, 0], [20, 0], [20, 30], [0, 30]], [[170, 170], [180, 170], [180, 180], [170, 180]]]);
+  const round = Array.from({ length: 60 }, (_, i) => `${90 * Math.cos((i * Math.PI) / 30)}x${90 * Math.sin((i * Math.PI) / 30)}`);
+  const plate = bedOf({ printable_area: round });
+  assert.deepEqual([plate.width, plate.allowed.length, plate.allowed[0]!.length], [180, 1, 60]);
+  near(plate.allowed[0]![0]!, [180, 90]);
   assert.throws(() => bedOf({}), ProjectError);
 });
 

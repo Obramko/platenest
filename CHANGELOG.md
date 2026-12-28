@@ -7,11 +7,13 @@
   Nothing changes in the installed package.
 - **A WebAssembly module with Sparrow** in `rust/`: outlines in, a layout out, the same file for a browser, Node and
   Python. Nothing uses it yet and it is not in the installed package.
+- **Round beds, excluded areas, parts in the holes of others and several plates** in the TypeScript library, on a bitmap
+  with the rules of `pack()`. All shared cases hold on it.
 - **Projects in the TypeScript library**: it reads the parts of a plate from a Bambu Studio or OrcaSlicer project and
   writes a project with copies of them on new plates. Objects are copied with painting, modifiers and settings, and the
   printer may come from another project.
 - **A TypeScript library** in `typescript/` for browsers and Node: a mesh to its outline, straight rows, the search with
-  the module, and the check of a layout on the exact outlines. Rectangular beds, one plate at a time. Not published.
+  the module, and the check of a layout on the exact outlines. Not published.
 
 ## [0.2.0] - 2026-11-24
 

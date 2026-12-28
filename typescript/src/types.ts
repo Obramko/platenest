@@ -32,6 +32,10 @@ export interface Bed {
   depth: number;
   /** The tallest part that prints on it. */
   height?: number;
+  /** Parts lie inside these areas together. None means the whole rectangle; a round bed is one with many corners. */
+  allowed?: Point[][];
+  /** Areas that stay free. */
+  excluded?: Point[][];
 }
 
 export interface Placement {

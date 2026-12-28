@@ -18,8 +18,11 @@ for (const layout of search(module, [{ outline, count: 1 }], bed, DEFAULTS, () =
 `search` yields every better layout, and `null` after an attempt that found none. Stop by leaving the loop. It blocks
 while an attempt runs, up to 15 seconds, so run it in a worker.
 
-- **Rows first.** Straight rows are easier to clear from a bed. Sparrow then tries one set more until nothing better
-  comes for 30 seconds, or 2 minutes have passed.
+- **Rows first.** Straight rows are easier to clear from a bed. A bitmap then pushes parts into each other, in well
+  under a second. Sparrow tries one set more until nothing better comes for 30 seconds, or 2 minutes have passed.
+- **Any bed:** `allowed: [polygon]` makes it round, `excluded: [polygon]` keeps an area free. Only the bitmap works
+  there. It also puts small parts into the holes of large ones.
+- **Several beds:** `spread` lays one set on as few beds as it can.
 - **One count:** `sets: { from: 5, to: 5 }` ends at the first layout with five.
 - **Sets:** each item has a `count`, and a layout holds whole sets only.
 - **Every layout is checked** on the exact outlines before you get it. `faults` does the same for a layout of your own.
@@ -50,9 +53,6 @@ const bytes = writeProject(project, plate, plate.parts, [{ name: 'Full bed', pla
 - The project prints by layer. Pictures and G-code of the old plates are left out.
 - `openProject` throws a `ProjectError` with a `code`: `not_3mf`, `too_large`, `damaged` or `no_plates`.
 - `brimOf` tells how far a brim of a fixed width reaches. An automatic brim and supports are not counted in a layout.
-
-Not here yet: round beds, excluded areas, parts inside the holes of others and counted parts over several plates.
-Parts that stand on several separate feet are laid in rows only.
 
 A page that uses it needs `'wasm-unsafe-eval'` in the `script-src` of its content security policy, if it has one.
 `clipper2-ts` (Boost Software License 1.0) unites the outlines. `fflate` (MIT) packs and unpacks projects.

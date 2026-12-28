@@ -1,4 +1,5 @@
-import { areaPathsD, FillRule, intersectD } from 'clipper2-ts';
+import { areaPathsD, differenceD, FillRule, intersectD } from 'clipper2-ts';
+import { regionOf } from './bed.ts';
 import { type Bounds, boundsOf, place } from './outline.ts';
 import type { Bed, Item, Outline, Placement, Point } from './types.ts';
 
@@ -9,6 +10,9 @@ const ROUNDING = 0.01;
 export function faults(items: readonly Item[], bed: Bed, spacing: number, placements: readonly Placement[]): string[] {
   const found: string[] = [];
   const copies: { index: number; outline: Outline; bounds: Bounds }[] = [];
+  const margin = spacing / 2 - ROUNDING;
+  const region = regionOf(bed, 0);
+  const free = region && { outline: region.map((outer) => ({ outer, holes: [] })), bounds: [0, 0, bed.width, bed.depth] as Bounds };
   placements.forEach((placement, index) => {
     if (![placement.x, placement.y, placement.angle].every(Number.isFinite)) {
       found.push(`copy ${index}: x, y or angle is not a number`);
@@ -16,10 +20,12 @@ export function faults(items: readonly Item[], bed: Bed, spacing: number, placem
     }
     const outline = place(items[placement.item]!.outline, placement);
     const bounds = boundsOf(outline);
-    const margin = spacing / 2 - ROUNDING;
     const [x0, y0, x1, y1] = bounds;
     if (Math.min(x0, y0, bed.width - x1, bed.depth - y1) < margin) {
       found.push(`copy ${index} is too close to the edge of the bed or outside it`);
+    }
+    if (free && (leaves(outline, free.outline) || distance(outline, free, spacing / 2) < margin)) {
+      found.push(`copy ${index} is too close to the edge of the allowed area or outside it`);
     }
     for (const other of copies) {
       if (apart(bounds, other.bounds) >= spacing + ROUNDING) continue;
@@ -57,9 +63,16 @@ function inside(a: Outline, b: Outline): boolean {
   });
 }
 
+const toPaths = (rings: readonly (readonly Point[])[]) => rings.map((path) => path.map(([x, y]) => ({ x, y })));
+
+/** Whether more of the outline than rounding lies outside the free area. */
+function leaves(outline: Outline, free: Outline): boolean {
+  const out = differenceD(toPaths(paths(outline)), toPaths(paths(free)), FillRule.NonZero, 4);
+  return Math.abs(areaPathsD(out)) > ROUNDING;
+}
+
 function overlap(a: Outline, b: Outline): number {
-  const toPaths = (outline: Outline) => paths(outline).map((path) => path.map(([x, y]) => ({ x, y })));
-  return Math.abs(areaPathsD(intersectD(toPaths(a), toPaths(b), FillRule.NonZero, 4)));
+  return Math.abs(areaPathsD(intersectD(toPaths(paths(a)), toPaths(paths(b)), FillRule.NonZero, 4)));
 }
 
 type Edge = [from: Point, to: Point, bounds: Bounds];
