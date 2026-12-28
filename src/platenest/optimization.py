@@ -20,9 +20,13 @@ from dataclasses import dataclass, replace
 import numpy as np
 
 from platenest.packing import Cancelled, pack
+from platenest.sparrow import SolverCrash, strip
 from platenest.types import Options, PackResult, Part, Placement, Zone
 
 logger = logging.getLogger(__name__)
+
+FAILURES = 5
+"""Refused trials in a row after which a group is given up."""
 
 
 @dataclass(frozen=True)
@@ -68,12 +72,16 @@ def _solver_contour(outline):
     snapped = set_precision(outline, 1e-4)
     if snapped.is_empty or snapped.geom_type != "Polygon":
         return None
-    return list(snapped.exterior.coords)
+    return snapped.exterior.coords[:-1]
 
 
-def _is_native_panic(error):
-    """A Rust panic. It derives from BaseException and pyo3 exports no class to catch."""
-    return type(error).__module__ == "pyo3_runtime" and type(error).__name__ == "PanicException"
+def _bed(bounds, spacing):
+    """The solver's bed for an area already shrunk by half the spacing, which the solver keeps to the edges itself."""
+    return {
+        "width": bounds[2] - bounds[0] + spacing,
+        "height": bounds[3] - bounds[1] + spacing,
+        "spacing": spacing + 0.001,
+    }
 
 
 def _transformed(outline, placement):
@@ -238,7 +246,7 @@ def optimize(
         raise ValueError("seconds must be between 0 and 3600")
     if not math.isfinite(attempt_seconds) or not 0 < attempt_seconds <= 60:
         raise ValueError("attempt_seconds must be between 0 and 60")
-    import spyrrow
+    import wasmtime  # noqa: F401  a missing extra should fail before the work starts
 
     started = time.monotonic()
     deadline = started + seconds
@@ -283,25 +291,18 @@ def optimize(
                 if contours[rejected.part] is None:
                     continue
                 try:
-                    item = spyrrow.Item(str(rejected.part), contours[rejected.part], 1, None)
-                    solution = spyrrow.StripPackingInstance(
-                        "platenest-initial", region.bounds[3] - region.bounds[1], [item]
-                    ).solve(
-                        spyrrow.StripPackingConfig(
-                            early_termination=False,
-                            min_items_separation=options.spacing + 0.001,
-                            total_computation_time=max(1, int(min(3, remaining))),
-                            num_workers=2,
-                            seed=seed,
-                        )
+                    placed = strip(
+                        [(contours[rejected.part], 1)],
+                        **_bed(region.bounds, options.spacing),
+                        rotations=None,
+                        seconds=min(3, remaining),
+                        seed=seed,
                     )
-                except BaseException as error:
-                    if not isinstance(error, ValueError) and not _is_native_panic(error):
-                        raise
+                except (ValueError, SolverCrash) as error:
                     logger.warning("Sparrow initial trial failed: %s", error)
                     continue
-                for placed_item in solution.placed_items:
-                    placement = Placement(rejected.part, 0, *placed_item.translation, placed_item.rotation)
+                for placement in placed:
+                    placement = replace(placement, part=rejected.part)
                     normalized = _normalize((placement,), outlines, region.bounds, True, False)
                     angles.extend((normalized[0].angle + quarter) % 360 for quarter in (0, 90, 180, 270))
                 candidate = pack(
@@ -360,7 +361,7 @@ def optimize(
     if not groups or region.is_empty:
         return best
     bounds = region.bounds
-    group_attempts = Counter()
+    group_attempts, failures = Counter(), Counter()
     for turn in range(10000):
         if stopped():
             break
@@ -394,36 +395,33 @@ def optimize(
         continuous = free_rotation and group_attempts[indices] % 2 == 1
         group_attempts[indices] += 1
         rotations = None if continuous else [0, 90, 180, 270] if free_rotation else list(options.rotations)
-        items = [spyrrow.Item(str(i), contours[i], n, rotations) for i, n in demands.items()]
-        instance = spyrrow.StripPackingInstance("platenest", bounds[3] - bounds[1], items)
-        config = spyrrow.StripPackingConfig(
-            early_termination=False,
-            min_items_separation=options.spacing + 0.001,
-            total_computation_time=max(1, int(min(attempt_seconds, remaining))),
-            num_workers=2,
-            seed=rng.randrange(2**31),
-        )
+        bed = _bed(bounds, options.spacing)
+        if not filling:
+            bed["width"] = None  # several plates are cut from one strip, so the shortest is wanted
         attempt += 1
         try:
-            solution = instance.solve(config)
-        except BaseException as error:
+            placed = strip(
+                [(contours[i], n) for i, n in demands.items()],
+                **bed,
+                rotations=rotations,
+                seconds=min(attempt_seconds, remaining),
+                seed=rng.randrange(2**31),
+            )
+        except (ValueError, SolverCrash) as error:
             # A failed optional trial cannot invalidate a checked incumbent.
             # Cancellation, MemoryError and process limits remain distinct.
-            panicked = _is_native_panic(error)
-            if not panicked and not isinstance(error, ValueError):
-                raise
             diagnostic = f"{type(error).__name__}: {str(error)[:300]}"
             logger.warning("Sparrow trial failed; keeping the validated layout: %s", diagnostic)
             report("sparrow", diagnostic)
-            if panicked:
-                # The solver panics on an outline it refuses, whatever the seed.
+            failures[indices] += 1
+            # Another seed can help the solver to a first layout, but not over a crash or an outline it refuses.
+            if isinstance(error, SolverCrash) or failures[indices] == FAILURES:
                 groups.remove(indices)
                 if not groups:
                     break
             continue
-        placed = tuple(
-            Placement(int(p.id), 0, p.translation[0], p.translation[1], p.rotation) for p in solution.placed_items
-        )
+        failures[indices] = 0
+        placed = tuple(replace(p, part=list(demands)[p.part]) for p in placed)
         if len(placed) == sum(demands.values()):
             if filling:
                 placed = _normalize(placed, outlines, bounds, free_rotation, options.centre)

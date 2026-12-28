@@ -1,12 +1,13 @@
 import math
-from types import SimpleNamespace
 
 import numpy as np
 import pytest
-import spyrrow
+import shapes
+import wasmtime
 from shapes import box, ring, u_shape
 
 import platenest.optimization as search
+import platenest.sparrow as sparrow
 from platenest import Cancelled, Options, Part, Zone, optimize, pack
 from platenest.optimization import _geometry, _valid
 
@@ -91,16 +92,16 @@ def test_rotation_independent_rejections_stay_fast(monkeypatch, height, zone):
     def forbidden(*args, **kwargs):
         pytest.fail("a proven impossible part entered native search")
 
-    monkeypatch.setattr(spyrrow, "StripPackingInstance", forbidden)
+    monkeypatch.setattr(search, "strip", forbidden)
     result = optimize([Part(*box(100, 100, height))], zone, free_rotation=True, seconds=2)
     assert result.rejected
 
 
 def test_recoverable_native_failure_keeps_valid_layout_and_diagnostic(monkeypatch, caplog):
-    def fail(config):
+    def fail(*args, **kwargs):
         raise ValueError("recoverable injected failure")
 
-    monkeypatch.setattr(spyrrow, "StripPackingInstance", lambda *a: SimpleNamespace(solve=fail))
+    monkeypatch.setattr(search, "strip", fail)
     parts = [Part(*u_shape(24, 25, 4, 3), fill=True), Part(*u_shape(22, 24, 5, 3), fill=True)]
     zone, options = Zone(60, 60), Options(spacing=2, rotations=tuple(range(0, 360, 15)))
     events = []
@@ -120,10 +121,10 @@ def test_recoverable_native_failure_keeps_valid_layout_and_diagnostic(monkeypatc
 
 @pytest.mark.parametrize("error", [Cancelled, MemoryError, KeyboardInterrupt, SystemExit])
 def test_native_cancel_and_resource_failure_are_not_swallowed(monkeypatch, error):
-    def fail(config):
+    def fail(*args, **kwargs):
         raise error()
 
-    monkeypatch.setattr(spyrrow, "StripPackingInstance", lambda *a: SimpleNamespace(solve=fail))
+    monkeypatch.setattr(search, "strip", fail)
     with pytest.raises(error):
         optimize([Part(*box(20, 20, 3), fill=True)], Zone(80, 80), seconds=3)
 
@@ -131,24 +132,20 @@ def test_native_cancel_and_resource_failure_are_not_swallowed(monkeypatch, error
 @pytest.mark.parametrize("reverse", [False, True])
 def test_each_active_group_gets_restricted_and_continuous_trials(monkeypatch, reverse):
     calls = []
-    item = spyrrow.Item
 
-    def traced(name, polygon, count, rotations):
-        calls.append((name, rotations is None))
-        return item(name, polygon, count, rotations)
+    def traced(items, *, rotations, **kwargs):
+        calls.append((max(x for x, _ in items[0][0]), rotations is None))
+        return ()
 
-    monkeypatch.setattr(spyrrow, "Item", traced)
-    monkeypatch.setattr(
-        spyrrow, "StripPackingInstance", lambda *a: SimpleNamespace(solve=lambda c: SimpleNamespace(placed_items=[]))
-    )
+    monkeypatch.setattr(search, "strip", traced)
     parts = [Part(*u_shape(24, 25, 4, 3), fill=True), Part(*u_shape(22, 24, 5, 3), fill=True)]
     if reverse:
         parts.reverse()
     result = optimize(parts, Zone(60, 60), free_rotation=True, finish=lambda: len(calls) >= 6)
     assert not result.rejected
     assert len(calls) == 6
-    for name in ("0", "1"):
-        assert {free for group, free in calls if group == name} == {False, True}
+    for width in (24, 22):
+        assert {free for group, free in calls if group == width} == {False, True}
 
 
 def test_real_sparrow_smoke_keeps_an_original_contour_valid_result():
@@ -192,22 +189,45 @@ def test_a_seam_that_closes_only_in_single_precision_reaches_the_solver(demand):
     assert _valid(result, parts, outlines, region, options, True)
 
 
-def _panicking_item(monkeypatch, name):
-    """Give one part an outline that makes the real solver panic; return the names of all items made."""
-    item, made = spyrrow.Item, []
-
-    def traced(part, polygon, count, rotations):
-        made.append(part)
-        if part == name:
-            polygon = [(0, 0), (10, 0), (10, 10), (0, 0), (-10, 10), (-10, 0)]
-        return item(part, polygon, count, rotations)
-
-    monkeypatch.setattr(spyrrow, "Item", traced)
-    return made
+PANIC = """(module
+  (import "wasi_snapshot_preview1" "fd_write" (func $write (param i32 i32 i32 i32) (result i32)))
+  (memory (export "memory") 1)
+  (data (i32.const 0) "\\08\\00\\00\\00\\0f\\00\\00\\00panicked: a bug")
+  (func (export "_start") (drop (call $write (i32.const 2) (i32.const 0) (i32.const 1) (i32.const 32))) unreachable))"""
 
 
-def test_native_panic_keeps_valid_layout_and_is_not_repeated(monkeypatch, caplog):
-    made = _panicking_item(monkeypatch, "0")
+def _failing_solver(monkeypatch, width, failure):
+    """Let the solver fail on the outline of this width; return the widths of all outlines it got."""
+    solve, given = search.strip, []
+
+    def traced(items, **kwargs):
+        given.append(round(max(x for x, _ in items[0][0]) - min(x for x, _ in items[0][0])))
+        return failure(items, **kwargs) if given[-1] == width else solve(items, **kwargs)
+
+    monkeypatch.setattr(search, "strip", traced)
+    return given
+
+
+def _panic(items, **kwargs):
+    """A module that stops as a panic does: a message on standard error, then a trap."""
+    engine = wasmtime.Engine()
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(sparrow, "_module", lambda: (engine, wasmtime.Module(engine, PANIC)))
+        return sparrow.strip(items, **kwargs)
+
+
+def _refusal(items, **kwargs):
+    """The real module on an outline that touches itself."""
+    return sparrow.strip([([(0, 0), (10, 0), (10, 10), (0, 0), (-10, 10), (-10, 0)], 1)], **kwargs)
+
+
+@pytest.mark.parametrize(
+    "failure,reason,times",
+    [(_panic, "SolverCrash: panicked: a bug", 1), (_refusal, "ValueError: ", search.FAILURES)],
+    ids=["panic", "refusal"],
+)
+def test_a_failing_solver_keeps_the_valid_layout_and_is_given_up(monkeypatch, caplog, failure, reason, times):
+    given = _failing_solver(monkeypatch, 24, failure)
     parts = [Part(*u_shape(24, 25, 4, 3), fill=True), Part(*u_shape(22, 24, 5, 3), fill=True)]
     zone, options = Zone(60, 60), Options(spacing=2)
     events = []
@@ -216,24 +236,25 @@ def test_native_panic_keeps_valid_layout_and_is_not_repeated(monkeypatch, caplog
         zone,
         options,
         free_rotation=True,
-        seconds=20,
+        seconds=30,
         attempt_seconds=1,
         progress=events.append,
-        finish=lambda: made.count("1") >= 2,
+        finish=lambda: given.count(22) >= times + 2,
     )
     outlines, region = _geometry(parts, zone, options.spacing)
     assert _valid(result, parts, outlines, region, options, True)
-    assert made == ["0", "1", "1"], "the other part keeps its turns"
-    assert ["PanicException" in (e.diagnostic or "") for e in events if e.engine == "sparrow"] == [True, False, False]
+    assert given == [24, 22] * times + [22, 22], "the other part keeps its turns"
+    diagnostics = [e.diagnostic for e in events if e.diagnostic]
+    assert len(diagnostics) == times and all(d.startswith(reason) for d in diagnostics)
     assert "keeping the validated layout" in caplog.text
 
 
-def test_native_panic_in_free_angle_recovery_keeps_the_rejection(monkeypatch, caplog):
-    made = _panicking_item(monkeypatch, "0")
+def test_a_panic_in_free_angle_recovery_keeps_the_rejection(monkeypatch, caplog):
+    given = _failing_solver(monkeypatch, 100, _panic)
     # Too long for the zone at any angle, but not by area, so the native recovery is tried.
     parts = [Part(*box(100, 3, 2))]
     result = optimize(parts, Zone(60, 60), free_rotation=True, seconds=3)
-    assert made == ["0"]
+    assert given == [100]
     assert [r.reason for r in result.rejected] == ["too_large"]
     assert "Sparrow initial trial failed" in caplog.text
 
@@ -243,3 +264,39 @@ def test_free_angle_recovery_skips_a_part_without_a_single_outline():
     parts = [Part(np.vstack([a, b + [0, 5, 0]]), np.vstack([triangles, triangles + len(a)]))]
     result = optimize(parts, Zone(60, 60), free_rotation=True, seconds=3)
     assert [r.reason for r in result.rejected] == ["too_large"]
+
+
+@pytest.mark.parametrize("free", [False, True])
+def test_a_ring_whose_ends_miss_each_other_is_searched(free):
+    parts = [Part(*ring(40, 24, 6), fill=True)]
+    events = []
+    result = optimize(
+        parts,
+        Zone(130, 130),
+        free_rotation=free,
+        seconds=10,
+        attempt_seconds=1,
+        progress=events.append,
+        finish=lambda: any(e.engine == "sparrow" for e in events),
+    )
+    assert result.fill_counts[0] >= 9
+    assert [e.diagnostic for e in events if e.engine == "sparrow"] == [None]
+
+
+def test_filling_ends_an_attempt_at_the_first_fit():
+    # Without the width of the bed the solver would press the strip together for the whole attempt.
+    bracket = shapes._merge([shapes._rect(0, 0, 60, 15, 3), shapes._rect(0, 15, 15, 45, 3)])
+    parts = [Part(*bracket, fill=True)]
+    baseline = pack(parts, Zone(230, 230))
+    started = search.time.monotonic()
+    events = []
+    result = optimize(
+        parts,
+        Zone(230, 230),
+        seconds=40,
+        attempt_seconds=20,
+        progress=events.append,
+        finish=lambda: bool(events and events[-1].best.fill_counts[0] > baseline.fill_counts[0]),
+    )
+    assert result.fill_counts[0] > baseline.fill_counts[0]
+    assert search.time.monotonic() - started < 20

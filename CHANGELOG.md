@@ -2,24 +2,25 @@
 
 ## [Unreleased]
 
-- **Fixed:** `optimize()` crashed with a `PanicException` and lost its layout on a part whose outline has points
-  that coincide only in Sparrow's single precision, such as a ring with a seam open by a rounding error. The
-  solver now gets a snapped outline, while results are still checked on the original one. Any other panic of the
-  solver keeps the last validated layout, reports a diagnostic and ends the native trials of that group.
+- **Fixed:** `optimize()` crashed and lost its layout on a part whose outline has points that coincide only in
+  Sparrow's single precision, such as a ring with a seam open by a rounding error. The solver now gets a snapped
+  outline, while results are still checked on the original one.
+- **Fixed:** a crash inside the solver no longer ends `optimize()`: the last validated layout stays, the reason is in
+  the diagnostic, and the parts that caused it are not tried again. An outline refused five times in a row is given up too.
 - **Fixed:** with `free_rotation=True`, a part of several separate pieces that is too large for the zone comes back in
   `rejected` instead of raising `AttributeError`.
-- **Shared cases:** what the packer must do is now also written as data, in `cases/`, with a checker that measures any
-  layout on the exact outlines. A port to another language runs the same cases with `python cases/check.py <command>`.
-  Nothing changes in the installed package.
-- **A WebAssembly module with Sparrow** in `rust/`: outlines in, a layout out, the same file for a browser, Node and
-  Python. Nothing uses it yet and it is not in the installed package.
-- **Round beds, excluded areas, parts in the holes of others and several plates** in the TypeScript library, on a bitmap
-  with the rules of `pack()`. All shared cases hold on it.
-- **Projects in the TypeScript library**: it reads the parts of a plate from a Bambu Studio or OrcaSlicer project and
+- **`optimize()` runs Sparrow as a WebAssembly module** through `wasmtime` in place of `spyrrow`. A filling attempt ends
+  as soon as one copy more fits, so more attempts fit into the same time, and half the spacing is kept to the edges, not
+  more. The `optimize` extra is now `shapely` and `wasmtime`; the module is in the wheel. Its source is in `rust/`, and
+  the same file runs in a browser and in Node.
+- **A TypeScript library** in `typescript/` for browsers and Node, not published yet. It turns a mesh into its outline
+  and fills a bed: straight rows first, then a bitmap with the rules of `pack()`, then the Sparrow module. It knows round
+  beds, excluded areas, parts in the holes of others and several plates, and checks every layout on the exact outlines.
+- **Projects in the TypeScript library:** it reads the parts of a plate from a Bambu Studio or OrcaSlicer project and
   writes a project with copies of them on new plates. Objects are copied with painting, modifiers and settings, and the
   printer may come from another project.
-- **A TypeScript library** in `typescript/` for browsers and Node: a mesh to its outline, straight rows, the search with
-  the module, and the check of a layout on the exact outlines. Not published.
+- **Shared cases:** what the packer must do is now also written as data, in `cases/`, with a checker that measures any
+  layout on the exact outlines. A port to another language runs the same cases with `python cases/check.py <command>`.
 
 ## [0.2.0] - 2026-11-24
 

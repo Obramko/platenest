@@ -8,7 +8,7 @@ version = "0.2.0"
 description = "Dense nesting of 3D-print parts onto plates, and a Bambu project 3MF writer"
 readme = "README.md"
 license = "AGPL-3.0-or-later"
-license-files = ["LICENSE"]
+license-files = ["LICENSE", "rust/LICENSES.txt"]
 requires-python = ">=3.12"
 dependencies = ["numpy", "opencv-python-headless"]
 keywords = ["3d-printing", "nesting", "packing", "3mf"]
@@ -22,11 +22,14 @@ classifiers = [
 Homepage = "https://github.com/kainpl/platenest"
 
 [project.optional-dependencies]
-optimize = ["shapely>=2", "spyrrow==0.9.0"]
-dev = ["pytest", "ruff", "build", "twine", "shapely>=2", "spyrrow==0.9.0", "wasmtime"]
+optimize = ["shapely>=2", "wasmtime==51.0.0"]
+dev = ["pytest", "ruff", "build", "twine", "shapely>=2", "wasmtime==51.0.0"]
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/platenest"]
+
+[tool.hatch.build.targets.wheel.force-include]
+"rust/sparrow.wasm" = "platenest/sparrow.wasm"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
