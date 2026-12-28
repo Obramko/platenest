@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { faults } from '../src/check.ts';
 import { outlineOf } from '../src/outline.ts';
-import type { Item, Placement } from '../src/types.ts';
+import type { Item, Placement, Point } from '../src/types.ts';
 import { box, bracket, frame, prisms, rect } from './shapes.ts';
 
 const bed = { width: 100, depth: 100 };
@@ -52,6 +52,21 @@ test('half the spacing is kept to the edge', () => {
   says(faults(items, bed, 2, [at(0, 0.5, 1)]), /edge/);
   says(faults(items, bed, 2, [at(0, 90, 1)]), /edge/);
   assert.deepEqual(faults(items, bed, 2, [at(0, 79, 89)]), []);
+});
+
+test('a copy stays inside the allowed area and off the excluded one', () => {
+  const strip = { ...bed, allowed: [rect(10, 0, 40, 100)] };
+  assert.deepEqual(faults(items, strip, 2, [at(0, 11, 1)]), []);
+  says(faults(items, strip, 2, [at(0, 10.5, 1)]), /copy 0/);
+  says(faults(items, strip, 2, [at(0, 60, 1)]), /copy 0/);
+  const pin = { ...bed, excluded: [rect(20, 20, 2, 2)] };
+  says(faults([{ outline: outlineOf(box(50, 50)), count: 1 }], pin, 2, [at(0, 1, 1)]), /copy 0/);
+  says(faults(items, pin, 2, [at(0, 22.5, 20)]), /copy 0/);
+  assert.deepEqual(faults(items, pin, 2, [at(0, 23, 20)]), []);
+  const slope = { ...bed, allowed: [[[0, 0], [100, 0], [0, 100]] as Point[]] };
+  says(faults(items, slope, 2, [at(0, 60, 9)]), /copy 0/); // its corner is 0.7 mm from the slope
+  assert.deepEqual(faults(items, slope, 2, [at(0, 60, 8.5)]), []);
+  assert.deepEqual(faults(items, pin, 2, [at(1, 1, 1)]), [], 'the pin stands in the hole of the frame');
 });
 
 test('without spacing parts may touch', () => {

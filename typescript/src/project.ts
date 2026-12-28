@@ -339,10 +339,7 @@ function readPlates(files: Project['files'], settings: Settings): ProjectPlate[]
 }
 
 /** The bed of a printer with these settings. Its front-left corner is (0, 0), wherever the printer counts from. */
-export interface ProjectBed extends Bed {
-  shape: Point[];
-  excluded: Point[][];
-}
+export type ProjectBed = Bed & Required<Pick<Bed, 'allowed' | 'excluded'>>;
 
 function pointsOf(value: unknown): Point[] {
   if (!Array.isArray(value)) return [];
@@ -367,7 +364,8 @@ export function bedOf(settings: Settings): ProjectBed {
   const excluded = []; // the slicer reads four corners as one area
   for (let i = 0; i + 4 <= corners.length; i += 4) excluded.push(corners.slice(i, i + 4));
   const height = Number(settings.printable_height);
-  return { width, depth, ...(height > 0 && { height }), shape: move(shape), excluded };
+  const plain = shape.length === 4 && move(shape).every(([a, b]) => (a === 0 || a === width) && (b === 0 || b === depth));
+  return { width, depth, ...(height > 0 && { height }), allowed: plain ? [] : [move(shape)], excluded };
 }
 
 /** `filaments`: a part needs one the settings do not have. `prime_tower`: its place is known only after slicing. */

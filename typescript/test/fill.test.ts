@@ -2,10 +2,10 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { faults } from '../src/check.ts';
-import { DEFAULTS, type Layout, refusal, type SearchOptions, search } from '../src/fill.ts';
+import { DEFAULTS, type Layout, refusal, type SearchOptions, search, spread } from '../src/fill.ts';
 import { boundsOf, outlineOf, place } from '../src/outline.ts';
-import type { Item } from '../src/types.ts';
-import { box, bracket, frame, ring } from './shapes.ts';
+import type { Bed, Item, Point } from '../src/types.ts';
+import { box, bracket, frame, prisms, rect, ring } from './shapes.ts';
 
 const module = new WebAssembly.Module(readFileSync(new URL('../../rust/sparrow.wasm', import.meta.url)));
 const bed = { width: 230, depth: 230 };
@@ -13,7 +13,7 @@ const lBracket: Item[] = [{ outline: outlineOf(bracket(60, 45, 15)), count: 1 }]
 const clock = () => performance.now();
 
 /** Runs a search to its end; every layout on the way has to hold and to be better than the one before. */
-function best(items: Item[], options: Partial<SearchOptions>, using: WebAssembly.Module | null = module, on = bed) {
+function best(items: Item[], options: Partial<SearchOptions>, using: WebAssembly.Module | null = module, on: Bed = bed) {
   let last: Layout | null = null;
   for (const layout of search(using, items, on, { ...DEFAULTS, ...options }, clock)) {
     if (!layout) continue;
@@ -34,10 +34,10 @@ test('a count that rows can hold comes from rows', () => {
 });
 
 test('brackets pushed into each other are more than rows hold', () => {
-  const inRows = best(lBracket, {}, null)!;
-  assert.equal(inRows.way, 'rows');
-  const layout = best(lBracket, { sets: { from: 1, to: inRows.sets + 2 } })!;
-  assert.equal(layout.sets, inRows.sets + 2);
+  const without = best(lBracket, {}, null)!;
+  assert.equal(without.way, 'bitmap', 'the bitmap already turns some into the mouths of others');
+  const layout = best(lBracket, { sets: { from: 1, to: without.sets + 1 } })!;
+  assert.equal(layout.sets, without.sets + 1);
   assert.equal(layout.way, 'sparrow');
 });
 
@@ -78,6 +78,45 @@ test('a part with a hole is laid out like any other', () => {
   assert.equal(layout.sets, 9);
 });
 
+const circle = (r: number): Point[] =>
+  Array.from({ length: 90 }, (_, i) => [r + r * Math.cos((i * Math.PI) / 45), r + r * Math.sin((i * Math.PI) / 45)]);
+
+test('a round bed is filled up to its edge', () => {
+  const round = { width: 200, depth: 200, allowed: [circle(100)] };
+  const layout = best([{ outline: outlineOf(box(20, 20)), count: 1 }], {}, module, round)!;
+  assert.equal(layout.way, 'bitmap');
+  assert.ok(layout.sets >= 50, `${layout.sets} copies`); // 64.9 by area, spacing counted
+});
+
+test('an excluded corner stays free', () => {
+  const corner = { ...bed, excluded: [rect(0, 0, 18, 28)] };
+  const layout = best([{ outline: outlineOf(box(40, 40)), count: 1 }], {}, module, corner)!;
+  assert.ok(layout.sets >= 24, `${layout.sets} copies`);
+});
+
+test('small parts go into the holes of large ones', () => {
+  const nested: Item[] = [{ outline: outlineOf(frame(200, 200, 8)), count: 1 }, { outline: outlineOf(ring(60, 40)), count: 4 }];
+  const layout = best(nested, { sets: { from: 1, to: 1 } })!;
+  assert.equal(layout.way, 'bitmap');
+});
+
+test('a part on separate feet is laid out by the bitmap', () => {
+  const feet = outlineOf(prisms([rect(0, 0, 10, 40), rect(50, 0, 10, 40)]));
+  const layout = best([{ outline: feet, count: 1 }], {}, module, { width: 100, depth: 100 })!;
+  assert.equal(layout.way, 'bitmap');
+  assert.ok(layout.sets >= 4, `${layout.sets} copies`);
+});
+
+test('counted parts go to as few beds as they need', () => {
+  const small = { width: 140, depth: 140 };
+  const items: Item[] = [{ outline: outlineOf(box(60, 60)), count: 5 }, { outline: outlineOf(box(20, 20)), count: 3 }];
+  const beds = spread(items, small, DEFAULTS)!;
+  assert.equal(beds.length, 2);
+  for (const placements of beds) assert.deepEqual(faults(items, small, 2, placements), []);
+  assert.deepEqual([0, 1].map((item) => beds.flat().filter((p) => p.item === item).length), [5, 3]);
+  assert.equal(spread([{ outline: outlineOf(box(139, 139)), count: 1 }], small, DEFAULTS), null);
+});
+
 test('a count that does not fit gives no layout', () => {
   assert.equal(best(lBracket, { sets: { from: 60, to: 60 }, seconds: 1 }), null);
 });
@@ -104,6 +143,7 @@ test('reasons to refuse a part', () => {
   assert.equal(refusal(outlineOf(box(50, 50)), 5, tall, options), null);
   assert.equal(refusal([], 5, tall, options), 'empty_mesh');
   assert.throws(() => refusal(outlineOf(box(5, 5)), 5, tall, { ...options, rotations: [] }), RangeError);
+  assert.equal(refusal(outlineOf(box(50, 50)), 5, { ...tall, excluded: [rect(40, 0, 150, 230), rect(0, 40, 230, 150)] }, options), 'too_large');
   assert.equal(refusal(outlineOf(box(50, 50)), 40.1, tall, options), 'too_tall');
   assert.equal(refusal(outlineOf(box(229, 20)), 5, tall, options), 'too_large');
   assert.equal(refusal(outlineOf(box(228, 228)), 5, tall, options), null);
